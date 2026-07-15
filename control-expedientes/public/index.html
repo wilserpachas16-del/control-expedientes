@@ -137,11 +137,11 @@
 
 <script>
 /* ======================= SUPABASE ======================= */
-let supabase = null;
+let sb = null;
 let SUPA_OK = false;
 try{
   if(window.SUPABASE_URL && window.SUPABASE_ANON_KEY && !window.SUPABASE_URL.includes('TU-PROYECTO')){
-    supabase = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+    sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
     SUPA_OK = true;
   }
 }catch(e){ console.error(e); }
@@ -155,25 +155,30 @@ let QUEUE = [];
 let charts = {};
 
 /* ======================= DATA LAYER (Supabase) ======================= */
+let LOAD_ERROR = null;
 async function loadOrders(){
   if(!SUPA_OK){ ORDERS = []; render(); return; }
-  const { data, error } = await supabase.from('ordenes').select('*').order('uploaded_at', {ascending:false});
-  if(error){ console.error(error); ORDERS = []; }
-  else{ ORDERS = data.map(rowToOrder); }
+  try{
+    const { data, error } = await sb.from('ordenes').select('*').order('uploaded_at', {ascending:false});
+    if(error){ LOAD_ERROR = error.message; ORDERS = []; }
+    else{ ORDERS = data.map(rowToOrder); LOAD_ERROR = null; }
+  }catch(e){
+    LOAD_ERROR = e.message || 'Error de conexión con Supabase';
+  }
   render();
 }
 function rowToOrder(row){ return { id: row.id, uploadedAt: row.uploaded_at, estadoManual: row.estado_manual, ...row.data }; }
 async function insertOrder(order){
   const { id, uploadedAt, estadoManual, ...data } = order;
-  const { error } = await supabase.from('ordenes').insert({ id, uploaded_at: uploadedAt, estado_manual: estadoManual, data });
+  const { error } = await sb.from('ordenes').insert({ id, uploaded_at: uploadedAt, estado_manual: estadoManual, data });
   if(error) throw new Error(error.message);
 }
 async function updateOrderRow(id, patch){
-  const { error } = await supabase.from('ordenes').update(patch).eq('id', id);
+  const { error } = await sb.from('ordenes').update(patch).eq('id', id);
   if(error) console.error(error);
 }
 async function deleteOrderRow(id){
-  const { error } = await supabase.from('ordenes').delete().eq('id', id);
+  const { error } = await sb.from('ordenes').delete().eq('id', id);
   if(error) console.error(error);
 }
 
@@ -284,6 +289,7 @@ function render(){
   app.innerHTML = `
     ${header()}
     ${!SUPA_OK ? configBanner() : ''}
+    ${SUPA_OK && LOAD_ERROR ? `<div class="banner"><b>Error al conectar con la base de datos:</b> ${LOAD_ERROR}</div>` : ''}
     ${tabs()}
     ${VIEW==='panel' ? panelView() : ''}
     ${VIEW==='ordenes' ? ordenesView() : ''}
