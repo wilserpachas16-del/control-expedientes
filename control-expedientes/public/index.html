@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control de Expedientes · OC / OS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+  :root{
+    --ink:#0D1320;
+    --panel:#141B2C;
+    --panel-2:#1B2438;
+    --line:#2A3550;
+    --text:#E9ECF3;
+    --muted:#8A93AC;
+    --gold:#E3A23C;
+    --gold-dim:#7A5A24;
+    --teal:#3FA796;
+    --red:#D6584F;
+    --amber-glow: rgba(227,162,60,0.14);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--ink);color:var(--text);font-family:'Inter',sans-serif;-webkit-font-smoothing:antialiased;}
+  .app{max-width:1320px;margin:0 auto;padding:28px 24px 80px;}
+
+  header.top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:28px;gap:20px;flex-wrap:wrap;}
+  .brand{display:flex;align-items:center;gap:14px;}
+  .seal{width:46px;height:46px;border-radius:50%;border:2px solid var(--gold);display:flex;align-items:center;justify-content:center;font-family:'Fraunces',serif;font-weight:700;color:var(--gold);font-size:15px;flex-shrink:0;}
+  .brand h1{font-family:'Fraunces',serif;font-weight:600;font-size:26px;margin:0;letter-spacing:0.2px;}
+  .brand p{margin:2px 0 0;color:var(--muted);font-size:13px;letter-spacing:0.3px;}
+  .team-tag{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line);padding:8px 14px;border-radius:100px;}
+  .team-tag .dot{width:7px;height:7px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 3px rgba(63,167,150,0.2);}
+  .team-tag .dot.off{background:var(--red);box-shadow:0 0 0 3px rgba(214,88,79,0.2);}
+
+  nav.tabs{display:flex;gap:6px;margin-bottom:26px;border-bottom:1px solid var(--line);}
+  nav.tabs button{background:none;border:none;color:var(--muted);font-family:'Inter';font-size:14px;font-weight:600;padding:12px 18px;cursor:pointer;position:relative;letter-spacing:0.2px;}
+  nav.tabs button.active{color:var(--text);}
+  nav.tabs button.active::after{content:'';position:absolute;left:18px;right:18px;bottom:-1px;height:2px;background:var(--gold);}
+  nav.tabs button:hover{color:var(--text);}
+
+  .banner{background:rgba(214,88,79,0.1);border:1px solid var(--red);color:#F0B4AF;padding:14px 18px;border-radius:10px;margin-bottom:22px;font-size:13.5px;line-height:1.5;}
+  .banner b{color:#fff;}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:28px;}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;}
+  .stat .label{font-size:11.5px;text-transform:uppercase;letter-spacing:0.8px;color:var(--muted);margin-bottom:8px;}
+  .stat .value{font-family:'Fraunces',serif;font-size:28px;font-weight:600;}
+  .stat .sub{font-size:12px;color:var(--muted);margin-top:4px;}
+  .stat.alert .value{color:var(--red);}
+  .stat.warn .value{color:var(--gold);}
+
+  .dropzone{background:var(--panel);border:1.5px dashed var(--line);border-radius:14px;padding:44px 24px;text-align:center;cursor:pointer;transition:border-color .15s, background .15s;}
+  .dropzone:hover, .dropzone.drag{border-color:var(--gold);background:var(--amber-glow);}
+  .dropzone h3{font-family:'Fraunces',serif;font-weight:600;font-size:20px;margin:14px 0 6px;}
+  .dropzone p{color:var(--muted);font-size:13px;margin:0;}
+  .dropzone .icon{font-size:34px;}
+  #fileInput{display:none;}
+
+  .queue{margin-top:22px;display:flex;flex-direction:column;gap:10px;}
+  .queue-item{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;align-items:center;gap:14px;}
+  .queue-item .qname{flex:1;font-size:13.5px;}
+  .queue-item .qname .fn{color:var(--muted);font-size:11.5px;font-family:'IBM Plex Mono';display:block;margin-top:2px;}
+  .qstate{font-size:11.5px;font-weight:600;padding:5px 10px;border-radius:100px;letter-spacing:0.3px;}
+  .qstate.working{color:var(--gold);background:var(--amber-glow);}
+  .qstate.done{color:var(--teal);background:rgba(63,167,150,0.14);}
+  .qstate.error{color:var(--red);background:rgba(214,88,79,0.14);}
+  .spinner{width:13px;height:13px;border-radius:50%;border:2px solid var(--gold-dim);border-top-color:var(--gold);display:inline-block;animation:spin .8s linear infinite;margin-right:6px;vertical-align:-2px;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  .filterbar{display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap;align-items:center;}
+  .filterbar input[type=text]{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:10px 14px;border-radius:8px;font-size:13.5px;flex:1;min-width:180px;}
+  .filterbar select{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:10px 12px;border-radius:8px;font-size:13.5px;}
+  .filterbar input:focus, .filterbar select:focus{outline:2px solid var(--gold);outline-offset:1px;}
+
+  .table-wrap{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  thead th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:var(--muted);padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel-2);}
+  tbody td{padding:13px 16px;border-bottom:1px solid var(--line);}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr{cursor:pointer;transition:background .1s;}
+  tbody tr:hover{background:var(--panel-2);}
+  .mono{font-family:'IBM Plex Mono';font-size:12.5px;color:var(--muted);}
+  .tipo-badge{font-family:'IBM Plex Mono';font-size:11px;font-weight:600;padding:3px 8px;border-radius:5px;letter-spacing:0.4px;}
+  .tipo-badge.OC{background:rgba(63,167,150,0.14);color:var(--teal);}
+  .tipo-badge.OS{background:rgba(140,120,230,0.16);color:#9E8CE6;}
+
+  .stamp{display:inline-flex;align-items:center;gap:6px;font-family:'IBM Plex Mono';font-size:10.5px;font-weight:600;letter-spacing:0.8px;padding:4px 10px;border-radius:4px;border:1.5px solid currentColor;transform:rotate(-2deg);text-transform:uppercase;}
+  .stamp.conforme{color:var(--teal);}
+  .stamp.pendiente{color:var(--gold);}
+  .stamp.por_vencer{color:#E8944C;}
+  .stamp.vencido{color:var(--red);}
+
+  .empty{padding:60px 20px;text-align:center;color:var(--muted);}
+  .empty h3{font-family:'Fraunces',serif;color:var(--text);font-weight:600;margin-bottom:6px;}
+
+  .charts{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;margin-bottom:28px;}
+  .chart-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;}
+  .chart-card h4{font-family:'Fraunces',serif;font-weight:600;font-size:15px;margin:0 0 14px;}
+
+  .overlay{position:fixed;inset:0;background:rgba(5,8,14,0.72);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px;}
+  .modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:760px;width:100%;max-height:88vh;overflow-y:auto;padding:28px 30px;}
+  .modal-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;gap:12px;}
+  .modal-head h2{font-family:'Fraunces',serif;font-size:22px;margin:0 0 4px;}
+  .modal-head .exp{color:var(--muted);font-size:12.5px;font-family:'IBM Plex Mono';}
+  .close-btn{background:var(--panel-2);border:1px solid var(--line);color:var(--muted);width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:15px;flex-shrink:0;}
+  .close-btn:hover{color:var(--text);}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px;}
+  .field{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:10px 13px;}
+  .field .k{font-size:10.5px;text-transform:uppercase;letter-spacing:0.5px;color:var(--muted);margin-bottom:3px;}
+  .field .v{font-size:13.5px;}
+  .items-table{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0 18px;}
+  .items-table th{text-align:left;color:var(--muted);font-weight:600;padding:8px;border-bottom:1px solid var(--line);font-size:11px;text-transform:uppercase;}
+  .items-table td{padding:8px;border-bottom:1px solid var(--line);}
+  .modal-actions{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap;}
+  .btn{border:1px solid var(--line);background:var(--panel-2);color:var(--text);padding:9px 16px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;}
+  .btn:hover{border-color:var(--gold);}
+  .btn.primary{background:var(--gold);border-color:var(--gold);color:#241704;}
+  .btn.danger{color:var(--red);}
+  .btn.danger:hover{border-color:var(--red);}
+  select.status-select{background:var(--panel-2);border:1px solid var(--line);color:var(--text);padding:9px 12px;border-radius:8px;font-size:13px;}
+
+  @media(max-width:820px){
+    .stats{grid-template-columns:repeat(2,1fr);}
+    .charts{grid-template-columns:1fr;}
+    .grid2{grid-template-columns:1fr;}
+    table{font-size:12px;}
+    thead th:nth-child(4), tbody td:nth-child(4){display:none;}
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">Cargando…</div>
+
+<script>
+/* ======================= SUPABASE ======================= */
+let supabase = null;
+let SUPA_OK = false;
+try{
+  if(window.SUPABASE_URL && window.SUPABASE_ANON_KEY && !window.SUPABASE_URL.includes('TU-PROYECTO')){
+    supabase = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+    SUPA_OK = true;
+  }
+}catch(e){ console.error(e); }
+
+/* ======================= STATE ======================= */
+let ORDERS = [];
+let VIEW = 'panel';
+let ACTIVE = null;
+let FILTER = { tipo:'', estado:'', q:'' };
+let QUEUE = [];
+let charts = {};
+
+/* ======================= DATA LAYER (Supabase) ======================= */
+async function loadOrders(){
+  if(!SUPA_OK){ ORDERS = []; render(); return; }
+  const { data, error } = await supabase.from('ordenes').select('*').order('uploaded_at', {ascending:false});
+  if(error){ console.error(error); ORDERS = []; }
+  else{ ORDERS = data.map(rowToOrder); }
+  render();
+}
+function rowToOrder(row){ return { id: row.id, uploadedAt: row.uploaded_at, estadoManual: row.estado_manual, ...row.data }; }
+async function insertOrder(order){
+  const { id, uploadedAt, estadoManual, ...data } = order;
+  const { error } = await supabase.from('ordenes').insert({ id, uploaded_at: uploadedAt, estado_manual: estadoManual, data });
+  if(error) throw new Error(error.message);
+}
+async function updateOrderRow(id, patch){
+  const { error } = await supabase.from('ordenes').update(patch).eq('id', id);
+  if(error) console.error(error);
+}
+async function deleteOrderRow(id){
+  const { error } = await supabase.from('ordenes').delete().eq('id', id);
+  if(error) console.error(error);
+}
+
+/* ======================= HELPERS ======================= */
+function fmtMoney(n){
+  if(n===null||n===undefined||isNaN(n)) return 'S/ —';
+  return 'S/ ' + Number(n).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function parseDate(d){
+  if(!d) return null;
+  if(/^\d{4}-\d{2}-\d{2}/.test(d)) return new Date(d);
+  const m = d.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if(m) return new Date(+m[3], +m[2]-1, +m[1]);
+  return null;
+}
+function fmtDate(d){
+  const dt = parseDate(d);
+  if(!dt || isNaN(dt)) return d || '—';
+  return dt.toLocaleDateString('es-PE',{day:'2-digit',month:'2-digit',year:'numeric'});
+}
+function computeEstado(order){
+  if(order.estadoManual === 'conforme') return 'conforme';
+  const emision = parseDate(order.fechaEmision);
+  if(!emision || !order.plazoEntregaDias) return order.estadoManual || 'pendiente';
+  const limite = new Date(emision);
+  limite.setDate(limite.getDate() + Number(order.plazoEntregaDias));
+  const today = new Date(); today.setHours(0,0,0,0);
+  const diff = (limite - today)/(1000*60*60*24);
+  if(diff < 0) return 'vencido';
+  if(diff <= 3) return 'por_vencer';
+  return 'pendiente';
+}
+function fechaLimite(order){
+  const emision = parseDate(order.fechaEmision);
+  if(!emision || !order.plazoEntregaDias) return null;
+  const limite = new Date(emision);
+  limite.setDate(limite.getDate() + Number(order.plazoEntregaDias));
+  return limite;
+}
+const ESTADO_LABEL = {conforme:'Conforme', pendiente:'Pendiente', por_vencer:'Por vencer', vencido:'Vencido'};
+
+/* ======================= AI EXTRACTION (via backend) ======================= */
+async function extractOrder(file){
+  const base64 = await fileToBase64(file);
+  const response = await fetch('/api/extract', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ base64Pdf: base64 })
+  });
+  const data = await response.json();
+  if(!response.ok) throw new Error(data.error || 'Error al extraer datos');
+  return data;
+}
+function fileToBase64(file){
+  return new Promise((resolve,reject)=>{
+    const r = new FileReader();
+    r.onload = ()=> resolve(r.result.split(',')[1]);
+    r.onerror = ()=> reject(new Error('No se pudo leer el archivo'));
+    r.readAsDataURL(file);
+  });
+}
+
+async function handleFiles(fileList){
+  const files = Array.from(fileList).filter(f=>f.type==='application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+  if(!files.length) return;
+  VIEW = 'subir';
+  for(const f of files){
+    const qitem = {name:f.name, state:'working', error:null};
+    QUEUE.push(qitem); render();
+    try{
+      const extracted = await extractOrder(f);
+      const order = {
+        id: 'ord_' + Date.now() + '_' + Math.random().toString(36).slice(2,7),
+        fileName: f.name,
+        uploadedAt: new Date().toISOString(),
+        estadoManual: null,
+        ...extracted
+      };
+      await insertOrder(order);
+      ORDERS.unshift(order);
+      qitem.state = 'done';
+    }catch(e){
+      qitem.state = 'error';
+      qitem.error = e.message;
+    }
+    render();
+  }
+}
+
+/* ======================= ACTIONS ======================= */
+async function setEstadoManual(id, val){
+  const o = ORDERS.find(x=>x.id===id);
+  if(!o) return;
+  o.estadoManual = val || null;
+  await updateOrderRow(id, { estado_manual: o.estadoManual });
+  render();
+}
+async function deleteOrder(id){
+  ORDERS = ORDERS.filter(x=>x.id!==id);
+  await deleteOrderRow(id);
+  ACTIVE = null;
+  render();
+}
+
+/* ======================= RENDER ======================= */
+function render(){
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    ${header()}
+    ${!SUPA_OK ? configBanner() : ''}
+    ${tabs()}
+    ${VIEW==='panel' ? panelView() : ''}
+    ${VIEW==='ordenes' ? ordenesView() : ''}
+    ${VIEW==='subir' ? subirView() : ''}
+    ${ACTIVE ? modalView(ORDERS.find(o=>o.id===ACTIVE)) : ''}
+  `;
+  bindEvents();
+  if(VIEW==='panel') drawCharts();
+}
+
+function configBanner(){
+  return `<div class="banner"><b>Falta configurar Supabase.</b> Edita <span class="mono">public/config.js</span> con la URL y la clave anónima de tu proyecto para que los datos se guarden y se compartan con tu equipo. Revisa el README del proyecto para el paso a paso.</div>`;
+}
+
+function header(){
+  return `
+  <header class="top">
+    <div class="brand">
+      <div class="seal">OC/OS</div>
+      <div>
+        <h1>Control de Expedientes</h1>
+        <p>Órdenes de Compra y Órdenes de Servicio</p>
+      </div>
+    </div>
+    <div class="team-tag"><span class="dot ${SUPA_OK?'':'off'}"></span> ${SUPA_OK?'Datos compartidos con tu equipo':'Sin conexión a la base de datos'}</div>
+  </header>`;
+}
+function tabs(){
+  const t = (id,label)=>`<button class="${VIEW===id?'active':''}" data-tab="${id}">${label}</button>`;
+  return `<nav class="tabs">${t('panel','Panel')}${t('ordenes','Expedientes ('+ORDERS.length+')')}${t('subir','Subir órdenes')}</nav>`;
+}
+
+function stats(){
+  const withEstado = ORDERS.map(o=>({...o, _estado: computeEstado(o)}));
+  const total = ORDERS.length;
+  const monto = ORDERS.reduce((s,o)=> s + (Number(o.montoTotal)||0), 0);
+  const vencidos = withEstado.filter(o=>o._estado==='vencido').length;
+  const porVencer = withEstado.filter(o=>o._estado==='por_vencer').length;
+  return `
+  <div class="stats">
+    <div class="stat"><div class="label">Total de expedientes</div><div class="value">${total}</div><div class="sub">OC y OS registradas</div></div>
+    <div class="stat"><div class="label">Monto acumulado</div><div class="value">${fmtMoney(monto)}</div><div class="sub">suma de todas las órdenes</div></div>
+    <div class="stat warn"><div class="label">Por vencer (≤3 días)</div><div class="value">${porVencer}</div><div class="sub">requieren seguimiento</div></div>
+    <div class="stat alert"><div class="label">Vencidos</div><div class="value">${vencidos}</div><div class="sub">plazo de entrega superado</div></div>
+  </div>`;
+}
+
+function panelView(){
+  if(ORDERS.length===0){
+    return stats() + `<div class="table-wrap"><div class="empty"><h3>Aún no hay expedientes</h3><p>Sube tus primeras órdenes en la pestaña "Subir órdenes" para que la IA las registre automáticamente.</p></div></div>`;
+  }
+  return `
+    ${stats()}
+    <div class="charts">
+      <div class="chart-card"><h4>Monto comprometido por mes</h4><canvas id="chartMonth" height="140"></canvas></div>
+      <div class="chart-card"><h4>Expedientes por estado</h4><canvas id="chartEstado" height="140"></canvas></div>
+    </div>
+    <div class="table-wrap">
+      ${tableHtml(ORDERS.slice().sort((a,b)=> new Date(b.uploadedAt)-new Date(a.uploadedAt)).slice(0,8))}
+    </div>
+  `;
+}
+
+function filteredOrders(){
+  return ORDERS.filter(o=>{
+    if(FILTER.tipo && o.tipo !== FILTER.tipo) return false;
+    if(FILTER.estado && computeEstado(o) !== FILTER.estado) return false;
+    if(FILTER.q){
+      const q = FILTER.q.toLowerCase();
+      const hay = [o.numero,o.proveedor,o.concepto,o.meta,o.ruc].filter(Boolean).join(' ').toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a,b)=> new Date(b.uploadedAt)-new Date(a.uploadedAt));
+}
+
+function ordenesView(){
+  return `
+    <div class="filterbar">
+      <input type="text" id="searchInput" placeholder="Buscar por proveedor, número, concepto, RUC…" value="${FILTER.q}">
+      <select id="tipoFilter">
+        <option value="">Todos los tipos</option>
+        <option value="OC" ${FILTER.tipo==='OC'?'selected':''}>Orden de Compra</option>
+        <option value="OS" ${FILTER.tipo==='OS'?'selected':''}>Orden de Servicio</option>
+      </select>
+      <select id="estadoFilter">
+        <option value="">Todos los estados</option>
+        <option value="pendiente" ${FILTER.estado==='pendiente'?'selected':''}>Pendiente</option>
+        <option value="por_vencer" ${FILTER.estado==='por_vencer'?'selected':''}>Por vencer</option>
+        <option value="vencido" ${FILTER.estado==='vencido'?'selected':''}>Vencido</option>
+        <option value="conforme" ${FILTER.estado==='conforme'?'selected':''}>Conforme</option>
+      </select>
+    </div>
+    <div class="table-wrap">${tableHtml(filteredOrders())}</div>
+  `;
+}
+
+function tableHtml(list){
+  if(!list.length){
+    return `<div class="empty"><h3>Sin resultados</h3><p>No hay expedientes que coincidan con el filtro actual.</p></div>`;
+  }
+  return `
+  <table>
+    <thead><tr>
+      <th>Tipo</th><th>N° / Proveedor</th><th>Concepto</th><th>Emisión</th><th>Monto</th><th>Estado</th>
+    </tr></thead>
+    <tbody>
+      ${list.map(o=>{
+        const estado = computeEstado(o);
+        return `<tr data-open="${o.id}">
+          <td><span class="tipo-badge ${o.tipo||'OC'}">${o.tipo||'—'}</span></td>
+          <td>
+            <div>${o.numero ? 'N° '+o.numero : '—'}</div>
+            <div class="mono">${o.proveedor||'Proveedor no identificado'}</div>
+          </td>
+          <td>${(o.concepto||'—').slice(0,60)}${(o.concepto||'').length>60?'…':''}</td>
+          <td class="mono">${fmtDate(o.fechaEmision)}</td>
+          <td class="mono">${fmtMoney(o.montoTotal)}</td>
+          <td><span class="stamp ${estado}">${ESTADO_LABEL[estado]}</span></td>
+        </tr>`;
+      }).join('')}
+    </tbody>
+  </table>`;
+}
+
+function subirView(){
+  return `
+    <div class="dropzone" id="dropzone">
+      <div class="icon">📄</div>
+      <h3>Arrastra tus órdenes en PDF aquí</h3>
+      <p>o haz clic para seleccionar uno o varios archivos — la IA los leerá y registrará automáticamente</p>
+      <input type="file" id="fileInput" accept="application/pdf" multiple>
+    </div>
+    ${QUEUE.length ? `<div class="queue">${QUEUE.slice().reverse().map(q=>`
+      <div class="queue-item">
+        <div class="qname">${q.name}${q.error?`<span class="fn">${q.error}</span>`:''}</div>
+        <div class="qstate ${q.state}">
+          ${q.state==='working'?'<span class="spinner"></span>Extrayendo datos…':''}
+          ${q.state==='done'?'✓ Registrado':''}
+          ${q.state==='error'?'✕ Error':''}
+        </div>
+      </div>`).join('')}</div>` : ''}
+  `;
+}
+
+function modalView(o){
+  if(!o) return '';
+  const estado = computeEstado(o);
+  const limite = fechaLimite(o);
+  return `
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <h2>${o.tipo==='OS'?'Orden de Servicio':'Orden de Compra'} N° ${o.numero||'—'}</h2>
+          <div class="exp">Exp. SIAF ${o.expSiaf||'—'} · ${o.fileName||''}</div>
+        </div>
+        <button class="close-btn" id="closeModal">✕</button>
+      </div>
+      <div class="grid2">
+        <div class="field"><div class="k">Proveedor</div><div class="v">${o.proveedor||'—'}</div></div>
+        <div class="field"><div class="k">RUC</div><div class="v mono">${o.ruc||'—'}</div></div>
+        <div class="field"><div class="k">Fecha de emisión</div><div class="v mono">${fmtDate(o.fechaEmision)}</div></div>
+        <div class="field"><div class="k">Fecha límite de entrega</div><div class="v mono">${limite?limite.toLocaleDateString('es-PE'):'—'} ${o.plazoEntregaDias?`(${o.plazoEntregaDias} días)`:''}</div></div>
+        <div class="field"><div class="k">Unidad ejecutora</div><div class="v">${o.unidadEjecutora||'—'}</div></div>
+        <div class="field"><div class="k">Meta / Cadena funcional</div><div class="v">${o.meta||'—'} ${o.cadenaFuncional?'· '+o.cadenaFuncional:''}</div></div>
+        <div class="field"><div class="k">Lugar de entrega</div><div class="v">${o.lugarEntrega||'—'}</div></div>
+        <div class="field"><div class="k">Forma de pago</div><div class="v">${o.formaPago||'—'}</div></div>
+      </div>
+      <div class="field" style="margin-bottom:18px;"><div class="k">Concepto</div><div class="v">${o.concepto||'—'}</div></div>
+
+      ${o.items && o.items.length ? `
+      <table class="items-table">
+        <thead><tr><th>Cant.</th><th>Unid.</th><th>Descripción</th><th>P. Unit.</th><th>Total</th></tr></thead>
+        <tbody>
+          ${o.items.map(it=>`<tr>
+            <td>${it.cantidad??'—'}</td>
+            <td>${it.unidadMedida||'—'}</td>
+            <td>${it.descripcion||'—'}</td>
+            <td class="mono">${fmtMoney(it.precioUnitario)}</td>
+            <td class="mono">${fmtMoney(it.total)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>` : ''}
+
+      <div class="grid2" style="margin-bottom:0;">
+        <div class="field"><div class="k">Monto total</div><div class="v mono" style="font-size:16px;">${fmtMoney(o.montoTotal)}</div></div>
+        <div class="field">
+          <div class="k">Estado actual: <span class="stamp ${estado}" style="margin-left:6px;">${ESTADO_LABEL[estado]}</span></div>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);">Marcar como:
+          <select class="status-select" id="statusSelect">
+            <option value="" ${!o.estadoManual?'selected':''}>Automático (por plazo)</option>
+            <option value="conforme" ${o.estadoManual==='conforme'?'selected':''}>Conforme</option>
+            <option value="pendiente" ${o.estadoManual==='pendiente'?'selected':''}>Pendiente</option>
+          </select>
+        </label>
+        <button class="btn danger" id="deleteBtn">Eliminar expediente</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ======================= CHARTS ======================= */
+function drawCharts(){
+  Object.values(charts).forEach(c=>c && c.destroy());
+  const ctxMonth = document.getElementById('chartMonth');
+  const ctxEstado = document.getElementById('chartEstado');
+  if(!ctxMonth || !ctxEstado) return;
+
+  const byMonth = {};
+  ORDERS.forEach(o=>{
+    const d = parseDate(o.fechaEmision);
+    const key = d ? `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}` : 'Sin fecha';
+    byMonth[key] = (byMonth[key]||0) + (Number(o.montoTotal)||0);
+  });
+  const months = Object.keys(byMonth).sort();
+
+  charts.month = new Chart(ctxMonth, {
+    type:'bar',
+    data:{ labels: months, datasets:[{ label:'Monto S/', data: months.map(m=>byMonth[m]), backgroundColor:'#E3A23C', borderRadius:4 }]},
+    options:{ plugins:{legend:{display:false}}, scales:{ x:{ ticks:{color:'#8A93AC'}, grid:{color:'#2A3550'} }, y:{ ticks:{color:'#8A93AC'}, grid:{color:'#2A3550'} } } }
+  });
+
+  const estados = ['pendiente','por_vencer','vencido','conforme'];
+  const counts = estados.map(e=> ORDERS.filter(o=>computeEstado(o)===e).length);
+  charts.estado = new Chart(ctxEstado, {
+    type:'doughnut',
+    data:{ labels:['Pendiente','Por vencer','Vencido','Conforme'], datasets:[{ data:counts, backgroundColor:['#E3A23C','#E8944C','#D6584F','#3FA796'], borderColor:'#141B2C', borderWidth:2 }]},
+    options:{ plugins:{ legend:{ position:'bottom', labels:{color:'#8A93AC', font:{size:11}, padding:12} } } }
+  });
+}
+
+/* ======================= EVENTS ======================= */
+function bindEvents(){
+  document.querySelectorAll('[data-tab]').forEach(b=>{
+    b.onclick = ()=>{ VIEW = b.dataset.tab; render(); };
+  });
+  document.querySelectorAll('[data-open]').forEach(r=>{
+    r.onclick = ()=>{ ACTIVE = r.dataset.open; render(); };
+  });
+  const dz = document.getElementById('dropzone');
+  const fi = document.getElementById('fileInput');
+  if(dz && fi){
+    dz.onclick = ()=> fi.click();
+    fi.onchange = (e)=> handleFiles(e.target.files);
+    dz.ondragover = (e)=>{ e.preventDefault(); dz.classList.add('drag'); };
+    dz.ondragleave = ()=> dz.classList.remove('drag');
+    dz.ondrop = (e)=>{ e.preventDefault(); dz.classList.remove('drag'); handleFiles(e.dataTransfer.files); };
+  }
+  const si = document.getElementById('searchInput');
+  if(si){ si.oninput = (e)=>{ FILTER.q = e.target.value; render(); const el=document.getElementById('searchInput'); el.focus(); el.selectionStart = el.value.length; }; }
+  const tf = document.getElementById('tipoFilter');
+  if(tf){ tf.onchange = (e)=>{ FILTER.tipo = e.target.value; render(); }; }
+  const ef = document.getElementById('estadoFilter');
+  if(ef){ ef.onchange = (e)=>{ FILTER.estado = e.target.value; render(); }; }
+  const overlay = document.getElementById('overlay');
+  if(overlay){ overlay.onclick = (e)=>{ if(e.target.id==='overlay'){ ACTIVE=null; render(); } }; }
+  const closeBtn = document.getElementById('closeModal');
+  if(closeBtn){ closeBtn.onclick = ()=>{ ACTIVE=null; render(); }; }
+  const delBtn = document.getElementById('deleteBtn');
+  if(delBtn){ delBtn.onclick = ()=>{ if(confirm('¿Eliminar este expediente permanentemente?')) deleteOrder(ACTIVE); }; }
+  const statusSelect = document.getElementById('statusSelect');
+  if(statusSelect){ statusSelect.onchange = (e)=> setEstadoManual(ACTIVE, e.target.value); }
+}
+
+/* ======================= INIT ======================= */
+loadOrders();
+</script>
+</body>
+</html>
